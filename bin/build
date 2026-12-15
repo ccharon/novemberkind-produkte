@@ -5,8 +5,8 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 
 slug=novemberkind-produkte
-version=$(sed -n 's/^ \* Version: *//p' "$slug.php")
-constant=$(sed -n "s/^const VERSION = '\(.*\)';/\1/p" "$slug.php")
+version=$(git show ":$slug.php" | sed -n 's/^ \* Version: *//p')
+constant=$(git show ":$slug.php" | sed -n "s/^const VERSION = '\(.*\)';/\1/p")
 
 if [ "$version" != "$constant" ]; then
   echo "Version im Plugin-Kopf ($version) und Konstante VERSION ($constant) weichen ab." >&2
@@ -22,15 +22,16 @@ trap 'rm -rf "$work"' EXIT
 target="$work/$slug"
 mkdir -p "$target" dist
 
-# Nur eingecheckte Dateien ohne die Einträge aus .distignore, damit lokale Reste nicht ins Paket geraten
+# Stand aus dem Git-Index ohne die Einträge aus .distignore, damit lokale Reste und ungesicherte Änderungen nicht ins Paket geraten
+git show :.distignore > "$work/distignore"
 git ls-files -z | python3 -c '
 import fnmatch, sys
-patterns = [l.strip().lstrip("/") for l in open(".distignore", encoding="utf-8") if l.strip() and not l.startswith("#")]
+patterns = [l.strip().lstrip("/") for l in open(sys.argv[1], encoding="utf-8") if l.strip() and not l.startswith("#")]
 for path in sys.stdin.read().split("\0"):
     if path and not any(path == p or path.startswith(p + "/") or fnmatch.fnmatch(path, p) for p in patterns):
         sys.stdout.write(path + "\0")
-' | rsync -a --from0 --files-from=- ./ "$target/"
-cp composer.lock "$target/"
+' "$work/distignore" | git checkout-index -z --stdin --prefix="$target/"
+git show :composer.lock > "$target/composer.lock"
 
 if command -v composer >/dev/null; then
   composer install --working-dir="$target" --no-dev --optimize-autoloader --no-interaction --quiet

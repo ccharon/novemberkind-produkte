@@ -137,7 +137,7 @@ include __DIR__ . '/form-header.php';
         <div class="nkp-simple-form__actions">
             <?php if (!$is_new) : ?>
                 <button type="button" class="nkp-button nkp-button--secondary" data-nkp-action="novemberkind_produkte_end_campaign"
-                        data-nkp-confirm="<?php esc_attr_e('Die Aktion endet sofort, die Preise im Shop sind dann wieder normal. Beenden?', 'novemberkind-produkte'); ?>">
+                        data-nkp-confirm="<?php echo $campaign_status === 'planned' ? esc_attr__('Die Aktion startet nicht und zählt nicht als Reduzierung. Nicht starten?', 'novemberkind-produkte') : esc_attr__('Die Aktion endet sofort, die Preise im Shop sind dann wieder normal. Beenden?', 'novemberkind-produkte'); ?>">
                     <?php echo $campaign_status === 'planned' ? esc_html__('Nicht starten', 'novemberkind-produkte') : esc_html__('Jetzt beenden', 'novemberkind-produkte'); ?>
                 </button>
             <?php endif; ?>

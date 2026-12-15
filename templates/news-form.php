@@ -13,9 +13,12 @@ namespace NovemberkindProdukte;
 defined('ABSPATH') || exit;
 
 $is_new      = $news === null;
-$news_status = in_array($news['status'] ?? 'draft', News::STATUSES, true) ? ($news['status'] ?? 'draft') : 'draft';
+$news_status = in_array($news['status'] ?? 'draft', [...News::STATUSES, ...Html::KEPT_STATUSES], true) ? ($news['status'] ?? 'draft') : 'draft';
 $image_id    = $news['image_id'] ?? 0;
 $publish_at  = $news_status === 'future' ? $news['date'] : null;
+// Beiträge aus dem klassischen Editor wandelt der Editor beim Öffnen in Blöcke um
+$news_content = $news['blocks'] ?? '';
+$news_source  = has_blocks($news_content) ? ['blocks' => $news_content, 'legacy' => ''] : ['blocks' => '', 'legacy' => $news_content];
 
 $form_back_url   = App::news_url();
 $form_back_label = __('← Alle Neuigkeiten', 'novemberkind-produkte');
@@ -68,7 +71,7 @@ include __DIR__ . '/form-header.php';
         <section class="nkp-panel">
             <h2 class="nkp-panel__title"><?php esc_html_e('Inhalt', 'novemberkind-produkte'); ?></h2>
             <div class="nkp-block-editor" data-nkp-block-editor></div>
-            <script type="application/json" data-nkp-block-source><?php echo wp_json_encode(['blocks' => $news['blocks'] ?? '', 'legacy' => ''], JSON_HEX_TAG | JSON_HEX_AMP | JSON_UNESCAPED_UNICODE); ?></script>
+            <script type="application/json" data-nkp-block-source><?php echo wp_json_encode($news_source, JSON_HEX_TAG | JSON_HEX_AMP | JSON_UNESCAPED_UNICODE); ?></script>
             <input type="hidden" name="blocks" value="">
             <?php Html::field_error('content'); ?>
         </section>
@@ -76,6 +79,7 @@ include __DIR__ . '/form-header.php';
         <section class="nkp-panel">
             <h2 class="nkp-panel__title"><?php esc_html_e('Sichtbarkeit', 'novemberkind-produkte'); ?></h2>
             <div class="nkp-choices">
+                <?php Html::kept_status_choice($news_status); ?>
                 <label class="nkp-choice">
                     <input type="radio" name="status" value="draft" <?php checked($news_status, 'draft'); ?>>
                     <span><strong><?php esc_html_e('Entwurf', 'novemberkind-produkte'); ?></strong>

@@ -88,7 +88,7 @@ final class News
         return match ($status) {
             'publish' => ['badge' => 'online', 'label' => __('Online', 'novemberkind-produkte')],
             'future'  => ['badge' => 'future', 'label' => __('Geplant', 'novemberkind-produkte')],
-            default   => ['badge' => 'draft', 'label' => __('Entwurf', 'novemberkind-produkte')],
+            default   => ['badge' => 'draft', 'label' => Html::kept_status_label($status) ?? __('Entwurf', 'novemberkind-produkte')],
         };
     }
 
@@ -123,7 +123,7 @@ final class News
         $image_id = Input::id($data, 'image_id');
         $image_id = self::usable_image($image_id, $existing) ? $image_id : 0;
 
-        $status     = Input::choice($data, 'status', self::STATUSES, 'draft');
+        $status     = Input::status($data, self::STATUSES, $existing instanceof \WP_Post ? $existing->post_status : '');
         $publish_at = null;
         if ($status === 'future') {
             $publish_at = Input::datetime($data, 'publish');
@@ -192,7 +192,7 @@ final class News
         if ($values['image_id'] !== 0) {
             set_post_thumbnail($post_id, $values['image_id']);
             if (ImageProcessor::is_own_upload($values['image_id']) && get_post_meta($values['image_id'], '_wp_attachment_image_alt', true) === '') {
-                update_post_meta($values['image_id'], '_wp_attachment_image_alt', $values['title']);
+                update_post_meta($values['image_id'], '_wp_attachment_image_alt', wp_slash($values['title']));
             }
         } else {
             delete_post_thumbnail($post_id);

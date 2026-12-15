@@ -31,6 +31,7 @@ $is_new         = $product === null;
 $product_status = $is_new ? 'draft' : $product->get_status();
 $is_online      = $product_status === 'publish';
 $is_planned     = $product_status === 'future';
+$is_kept        = Html::kept_status_label($product_status) !== null;
 $publish_at     = $is_planned && $product->get_date_created() ? $product->get_date_created()->getTimestamp() : null;
 $image_id       = $is_new ? 0 : (int) $product->get_image_id();
 $with_a4        = $type->has_field('a4') && ($context['a4'] ?? '') === '1';
@@ -361,8 +362,9 @@ $choice = static function (string $name, string $value, string $label, string $c
         <section class="nkp-panel">
             <h2 class="nkp-panel__title"><?php esc_html_e('Sichtbarkeit', 'novemberkind-produkte'); ?></h2>
             <div class="nkp-choices">
+                <?php Html::kept_status_choice($product_status); ?>
                 <label class="nkp-choice">
-                    <input type="radio" name="status" value="draft" <?php checked(!$is_online && !$is_planned); ?>>
+                    <input type="radio" name="status" value="draft" <?php checked(!$is_online && !$is_planned && !$is_kept); ?>>
                     <span><strong><?php esc_html_e('Entwurf', 'novemberkind-produkte'); ?></strong>
                     <?php esc_html_e('Noch nicht im Shop', 'novemberkind-produkte'); ?></span>
                 </label>

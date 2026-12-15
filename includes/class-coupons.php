@@ -82,14 +82,14 @@ final class Coupons
     }
 
     /**
-     * Ein Gutschein oder null, wenn die ID kein Gutschein ist.
+     * Ein Gutschein oder null, wenn die ID kein Gutschein ist oder im Papierkorb liegt.
      *
      * @return array<string, mixed>|null
      * @phpstan-return Coupon|null
      */
     public static function get(int $id): ?array
     {
-        if ($id <= 0 || get_post_type($id) !== 'shop_coupon') {
+        if ($id <= 0 || get_post_type($id) !== 'shop_coupon' || get_post_status($id) === 'trash') {
             return null;
         }
 

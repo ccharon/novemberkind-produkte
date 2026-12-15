@@ -348,6 +348,8 @@ final class Newsletters
             return;
         }
 
+        // Zuerst die Mail bauen: Scheitert das, bleibt die Warteschlange unverändert
+        $mail  = NewsletterMail::render($issue);
         $queue = array_map('intval', (array) get_post_meta($id, self::META_QUEUE, true));
         $batch = array_splice($queue, 0, self::batch_size());
         update_post_meta($id, self::META_QUEUE, $queue);
@@ -355,7 +357,6 @@ final class Newsletters
             as_schedule_single_action(time() + self::BATCH_INTERVAL, self::HOOK_BATCH, ['id' => $id], self::GROUP);
         }
 
-        $mail   = NewsletterMail::render($issue);
         $sent   = 0;
         $failed = 0;
         foreach ($batch as $subscriber_id) {

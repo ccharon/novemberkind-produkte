@@ -102,6 +102,11 @@ $prices = $fresh($aktion_button)->get_variation_prices();
 check('Varianten eines Buttons sind reduziert, auch in der Preisspanne', $variation->get_price() === '4.05' && (string) min($prices['price']) === '4.05' && (string) max($prices['regular_price']) === '4.50');
 check('beide Aktionen melden die Überschneidung', in_array('Physisch', Campaigns::conflicts($sticker_campaign)['overlaps'], true));
 
+$slashed_campaign = $campaigns->save(['name' => wp_slash('A\\B'), 'percent' => '5', ...$when('start', time() + 3600), ...$when('end', time() + 7200), 'scope' => 'all']);
+check('Backslash im Namen der Aktion bleibt erhalten', is_array($slashed_campaign) && $slashed_campaign['name'] === 'A\\B');
+is_array($slashed_campaign) && wp_delete_post($slashed_campaign['id'], true);
+check('Hash der Preisspannen gibt fremde Werte unverändert zurück', $campaigns->prices_hash('kaputt') === 'kaputt' && $campaigns->prices_hash(null) === null);
+
 $single = $campaigns->save(['name' => 'Einzeln', 'percent' => '50', ...$when('start', time() + 3600), ...$when('end', time() + 7200), 'scope' => 'products', 'products' => [$sticker_a->get_id()]]);
 $campaign_ids[] = $single['id'];
 check('geplante Aktion wirkt noch nicht', Campaigns::status($single) === 'planned' && $fresh($sticker_a)->get_price() === '2.00');
@@ -184,6 +189,9 @@ wp_set_current_user(0);
 $off = $coupons->set_active($percent_coupon['id'], false);
 check('deaktivierter Gutschein ist ein Entwurf und ungültig', !$off['active'] && get_post_status($percent_coupon['id']) === 'draft');
 check('wieder aktiviert', $coupons->set_active($percent_coupon['id'], true)['active']);
+wp_trash_post($percent_coupon['id']);
+check('Gutschein im Papierkorb lässt sich weder öffnen noch aktivieren', Coupons::get($percent_coupon['id']) === null
+    && is_wp_error($coupons->set_active($percent_coupon['id'], true)) && get_post_status($percent_coupon['id']) === 'trash');
 $foreign = new WC_Coupon();
 $foreign->set_code('fremd-test');
 $foreign->set_amount(5);

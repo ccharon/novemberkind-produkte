@@ -224,7 +224,7 @@ final class Campaigns
             'ID'          => $id,
             'post_type'   => self::POST_TYPE,
             'post_status' => 'private',
-            'post_title'  => $name,
+            'post_title'  => wp_slash($name),
         ], true);
         if (is_wp_error($post_id)) {
             return new \WP_Error('save', __('Die Aktion konnte nicht gespeichert werden.', 'novemberkind-produkte'));
@@ -293,7 +293,7 @@ final class Campaigns
      */
     public static function is_recent_reference(array $campaign): bool
     {
-        return $campaign['end'] > $campaign['start'] && $campaign['end'] > time() - self::REFERENCE_DAYS * DAY_IN_SECONDS;
+        return $campaign['end'] > $campaign['start'] && $campaign['end'] > Time::days_before(time(), self::REFERENCE_DAYS);
     }
 
     /**
@@ -366,7 +366,7 @@ final class Campaigns
                 continue;
             }
             $overlaps  = $other['start'] < $campaign['end'] && $other['end'] > $campaign['start'];
-            $reference = !$overlaps && $other['end'] <= $campaign['start'] && $other['end'] > $campaign['start'] - self::REFERENCE_DAYS * DAY_IN_SECONDS;
+            $reference = !$overlaps && $other['end'] <= $campaign['start'] && $other['end'] > Time::days_before($campaign['start'], self::REFERENCE_DAYS);
             if (!$overlaps && !$reference) {
                 continue;
             }
@@ -463,11 +463,13 @@ final class Campaigns
      * Nimmt die laufenden Aktionen in den Hash der Preisspannen auf, damit WooCommerce sie bei Start, Ende oder Änderung
      * einer Aktion neu berechnet.
      *
-     * @param array<int|string, mixed> $hash
-     * @return array<int|string, mixed>
+     * @return mixed Fremde Werte unverändert
      */
-    public function prices_hash(array $hash): array
+    public function prices_hash(mixed $hash): mixed
     {
+        if (!is_array($hash)) {
+            return $hash;
+        }
         $hash['novemberkind_campaigns'] = array_map(
             static fn(array $campaign): string => implode(':', [$campaign['id'], $campaign['percent'], $campaign['start'], $campaign['end'], md5((string) wp_json_encode([$campaign['scope'], $campaign['categories'], $campaign['products']]))]),
             array_values(self::running())

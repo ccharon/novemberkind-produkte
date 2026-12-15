@@ -63,6 +63,9 @@ wp_set_post_categories($draft['id'], [News::category_id(), (int) get_option('def
 $news->save(['title' => 'Herbst', 'blocks' => $draft['blocks'], 'status' => 'publish'], $draft['id']);
 check('zusätzliche Kategorien bleiben beim Ändern', count(wp_get_post_categories($draft['id'])) === 2);
 
+wp_update_post(['ID' => $draft['id'], 'post_status' => 'private']);
+check('Status „Privat“ bleibt beim Speichern', $news->save(['title' => 'Herbst', 'blocks' => $draft['blocks'], 'status' => 'keep'], $draft['id'])['status'] === 'private');
+
 check('Löschen legt in den Papierkorb', $news->delete($foreign['id']) === true && get_post_status($foreign['id']) === 'trash' && News::get($foreign['id']) === null);
 check('Beitrag anderer Kategorie lässt sich nicht löschen', is_wp_error($news->delete($other_post)) && get_post_status($other_post) === 'publish');
 

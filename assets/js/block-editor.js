@@ -202,7 +202,8 @@
 		let current = initial;
 		const onUpdate = (blocks) => {
 			current = blocks;
-			if (!controller.dirty && serialize(blocks) !== saved) {
+			// Während des Speicherns zählt jede Änderung, sonst erst eine Abweichung vom geladenen Stand
+			if (controller.saving || (!controller.dirty && serialize(blocks) !== saved)) {
 				controller.dirty = true;
 			}
 		};

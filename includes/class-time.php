@@ -58,4 +58,12 @@ final class Time
 
         return $day === false ? null : $day->modify(sprintf('%+d days', $add_days))->getTimestamp();
     }
+
+    /**
+     * Derselbe Zeitpunkt $days Kalendertage früher, auch über die Zeitumstellung hinweg.
+     */
+    public static function days_before(int $timestamp, int $days): int
+    {
+        return (new \DateTimeImmutable('@' . $timestamp))->setTimezone(self::zone())->modify(sprintf('-%d days', $days))->getTimestamp();
+    }
 }

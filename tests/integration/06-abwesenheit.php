@@ -34,6 +34,9 @@ $notice = do_shortcode('[' . Absences::SHORTCODE . ']');
 check('Hinweis mit eigenem Text ohne Tags und mit Zeilenumbruch', str_contains($notice, 'Urlaub am Meer<br />') && !str_contains($notice, '<b>'));
 check('Hinweis bei offenem Ende ohne Datum', str_contains($notice, 'sobald ich zurück bin'));
 
+$slashed = $absences->save(['end' => 'open', 'text' => wp_slash('Bin weg \\o/')], $open['id']);
+check('Backslash im Text bleibt erhalten', is_array($slashed) && Absences::get($open['id'])['text'] === 'Bin weg \\o/');
+
 $overlap = $absences->save(['start' => 'later', ...$at('start_at', time() + DAY_IN_SECONDS), 'end' => 'until', ...$at('end_at', time() + 3 * DAY_IN_SECONDS)]);
 check('Überschneidung mit offener Abwesenheit abgelehnt', is_wp_error($overlap) && isset($overlap->get_error_data()['start_at']));
 

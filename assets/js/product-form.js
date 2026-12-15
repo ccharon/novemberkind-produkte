@@ -260,7 +260,7 @@
 				chip.textContent = tag;
 				return chip;
 			}));
-			// Vom Server mit wp_kses_post bereinigt
+			// Vom Server mit Suggestions::clean_html() bereinigt
 			dialog.querySelector('[data-nkp-suggestion-description]').innerHTML = suggestion.description;
 			dialog.querySelectorAll('[data-nkp-take]').forEach((box) => { box.checked = true; });
 			dialog.showModal();

@@ -92,6 +92,22 @@ final class Input
     }
 
     /**
+     * Gewählter Status: „keep“ behält einen beibehaltenen Status des Eintrags, sonst gilt der Entwurf.
+     *
+     * @param array<string, mixed> $data
+     * @param string[] $statuses
+     */
+    public static function status(array $data, array $statuses, string $current): string
+    {
+        $status = self::choice($data, 'status', [...$statuses, 'keep'], 'draft');
+        if ($status !== 'keep') {
+            return $status;
+        }
+
+        return in_array($current, Html::KEPT_STATUSES, true) ? $current : 'draft';
+    }
+
+    /**
      * Ganze Zahl von 1 bis `$max`, sonst null.
      *
      * @param array<mixed> $data

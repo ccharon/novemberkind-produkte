@@ -273,7 +273,7 @@ final class Subscribers
     public function cleanup(): void
     {
         foreach (self::all() as $subscriber) {
-            if ($subscriber['status'] === 'pending' && $subscriber['created'] < time() - self::PENDING_DAYS * DAY_IN_SECONDS) {
+            if ($subscriber['status'] === 'pending' && $subscriber['created'] < Time::days_before(time(), self::PENDING_DAYS)) {
                 $this->remove($subscriber['id']);
             }
         }

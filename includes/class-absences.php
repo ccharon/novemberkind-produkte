@@ -423,12 +423,13 @@ final class Absences
      */
     private function store(int $post_id, array $values): array|\WP_Error
     {
-        update_post_meta($post_id, self::META, [
+        // update_post_meta entfernt Backslashes, deshalb vorher wp_slash
+        update_post_meta($post_id, self::META, wp_slash([
             'text'     => (string) $values['text'],
             'start'    => (int) $values['start'],
             'end'      => (int) $values['end'],
             'announce' => (int) $values['announce'],
-        ]);
+        ]));
         self::flush();
 
         return self::get($post_id) ?? new \WP_Error('save', __('Die Abwesenheit konnte nicht gespeichert werden.', 'novemberkind-produkte'));

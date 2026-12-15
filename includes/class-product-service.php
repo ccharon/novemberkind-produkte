@@ -105,7 +105,7 @@ final class ProductService
         }
         $stock = $type->is_unique() ? null : self::parse_stock($data, 'stock', $errors);
 
-        $status     = Input::choice($data, 'status', self::STATUSES, 'draft');
+        $status     = Input::status($data, self::STATUSES, $existing instanceof \WC_Product ? $existing->get_status() : '');
         $publish_at = null;
         if ($status === 'future') {
             $publish_at = Input::datetime($data, 'publish');
@@ -214,7 +214,8 @@ final class ProductService
             }
         }
         $product->update_meta_data(ProductType::META_TYPE, $type->key());
-        $product->update_meta_data(ProductType::META_CONTEXT, $context);
+        // Ein neues Metafeld legt WooCommerce über add_metadata an, das Backslashes auch aus Arrays entfernt; Ändern nicht
+        $product->update_meta_data(ProductType::META_CONTEXT, $product->meta_exists(ProductType::META_CONTEXT) ? $context : wp_slash($context));
 
         $sku_changed = $product->get_sku('edit') !== $values['sku'];
         $product->set_sku($values['sku']);
@@ -435,7 +436,7 @@ final class ProductService
                 'post_title'  => pathinfo((string) get_attached_file($id), PATHINFO_FILENAME),
             ]);
             if (get_post_meta($id, '_wp_attachment_image_alt', true) === '') {
-                update_post_meta($id, '_wp_attachment_image_alt', $product->get_name());
+                update_post_meta($id, '_wp_attachment_image_alt', wp_slash($product->get_name()));
             }
         }
     }

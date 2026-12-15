@@ -333,8 +333,20 @@
 		const submitButton = form.querySelector('[data-nkp-submit]');
 		const prepares = [];
 		const confirms = [];
+		// Zählt Änderungen, damit Eingaben während des Speicherns ungespeichert bleiben
+		let changes = 0;
+		let saved = 0;
 		const controller = {
-			dirty: false,
+			get dirty() {
+				return changes !== saved;
+			},
+			set dirty(value) {
+				if (value) {
+					changes++;
+				} else {
+					saved = changes;
+				}
+			},
 			uploads: 0,
 			saving: false,
 			// Aktion und Reaktion auf Erfolg legt das Skript des Formulars fest
@@ -396,10 +408,11 @@
 					return;
 				}
 				controller.saving = true;
+				const sent = changes;
 				const data = await controller.send(controller.action, submitButton, config.i18n.saving);
 				controller.saving = false;
 				if (data) {
-					controller.dirty = false;
+					saved = sent;
 					controller.onSaved(data);
 				}
 			},
