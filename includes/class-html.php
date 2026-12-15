@@ -11,6 +11,37 @@ defined('ABSPATH') || exit;
  */
 final class Html
 {
+    /** Status aus der WordPress- oder WooCommerce-Maske, die das Formular beim Speichern beibehält. */
+    public const KEPT_STATUSES = ['private', 'pending'];
+
+    /**
+     * Bezeichnung eines beibehaltenen Status, sonst null.
+     */
+    public static function kept_status_label(string $status): ?string
+    {
+        return match ($status) {
+            'private' => __('Privat', 'novemberkind-produkte'),
+            'pending' => __('Zur Prüfung', 'novemberkind-produkte'),
+            default   => null,
+        };
+    }
+
+    /**
+     * Auswahl „bleibt wie bisher“ für einen Status aus der WordPress- oder WooCommerce-Maske.
+     */
+    public static function kept_status_choice(string $status): void
+    {
+        $label = self::kept_status_label($status);
+        if ($label === null) {
+            return;
+        }
+        printf(
+            '<label class="nkp-choice"><input type="radio" name="status" value="keep" checked><span><strong>%s</strong> %s</span></label>',
+            esc_html($label),
+            esc_html__('Nicht im Shop sichtbar, eingestellt in der WordPress- oder WooCommerce-Maske', 'novemberkind-produkte')
+        );
+    }
+
     /**
      * Platz für die Fehlermeldung eines Feldes; das Skript füllt ihn mit der Meldung des Servers.
      */

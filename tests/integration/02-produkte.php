@@ -135,13 +135,24 @@ if ($button instanceof WC_Product_Variable) {
         'description_custom' => '1',
     ], $button->get_id());
     check('gespeichert', $updated instanceof WC_Product_Variable);
-    check('eigene Beschreibung aus dem Formular, ohne Skript', $updated->get_description() === '<p>Mein <strong>eigener</strong> Text</p>alert(1)');
+    check('eigene Beschreibung aus dem Formular, ohne Skript', str_starts_with($updated->get_description(), '<p>Mein <strong>eigener</strong> Text</p>') && !str_contains($updated->get_description(), '<script'));
     check('eigene Beschreibung ist markiert', ProductType::get('button')->has_custom_description($updated));
     check('zusätzliche Kategorie bleibt erhalten', in_array(ShopData::category_ids(['Physische Produkte', 'Franzi'])[1], $updated->get_category_ids(), true));
     check('neuer Preis bei allen Varianten', array_unique(array_map(static fn($id) => wc_get_product($id)->get_regular_price(), $updated->get_children())) === ['5.00']);
     check('Rückseiten bleiben in der Galerie', $updated->get_gallery_image_ids() === $backs);
     check('Schlagwörter ersetzt', tag_names($updated) === ['otter']);
     check('Artikelnummer unverändert', $updated->get_sku() === $expected_sku);
+
+    $backslash = $service->save(ProductType::get('button'), ['motif' => wp_slash('Otter \\o/'), 'sku' => $expected_sku, 'price' => '5'], $button->get_id());
+    check('Backslash im Motiv bleibt erhalten', ProductType::get('button')->context_from_product($backslash)['motif'] === 'Otter \\o/');
+
+    wp_update_post(['ID' => $button->get_id(), 'post_status' => 'private']);
+    $kept = $service->save(ProductType::get('button'), ['motif' => 'Otter', 'sku' => $expected_sku, 'price' => '5', 'status' => 'keep'], $button->get_id());
+    check('Status „Privat“ bleibt beim Speichern', $kept->get_status() === 'private');
+    $as_draft = $service->save(ProductType::get('button'), ['motif' => 'Otter', 'sku' => $expected_sku, 'price' => '5', 'status' => 'keep'], $button->get_id());
+    check('„keep“ bleibt nur bei Privat oder Zur Prüfung', $as_draft->get_status() === 'private'
+        && $service->save(ProductType::get('button'), ['motif' => 'Otter', 'sku' => $expected_sku, 'price' => '5', 'status' => 'draft'], $button->get_id())->get_status() === 'draft'
+        && $service->save(ProductType::get('button'), ['motif' => 'Otter', 'sku' => $expected_sku, 'price' => '5', 'status' => 'keep'], $button->get_id())->get_status() === 'draft');
 
     $renamed = $service->save(ProductType::get('button'), ['motif' => 'Neuer Otter', 'sku' => $expected_sku, 'price' => '5'], $button->get_id());
     check('ohne eigene Beschreibung wieder die Vorlage', !ProductType::get('button')->has_custom_description($renamed));

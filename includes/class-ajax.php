@@ -42,6 +42,8 @@ final class Ajax
             'delete_coupon'     => [Coupons::CAPABILITY],
             'delete_newsletter' => [Newsletters::CAPABILITY],
             'delete_absence'    => [],
+            'save_news'         => [News::CAPABILITY],
+            'delete_news'       => ['delete_posts'],
         ];
     }
 
@@ -155,7 +157,7 @@ final class Ajax
         }
         $type = self::requested_type();
         // Derselbe Wert, den ProductService speichert, damit die Prüfung nicht an einer anderen Lesart vorbeigeht
-        if (Input::choice($_POST, 'status', ProductService::STATUSES, 'draft') !== 'draft' && !current_user_can('publish_products')) {
+        if (!in_array(Input::choice($_POST, 'status', [...ProductService::STATUSES, 'keep'], 'draft'), ['draft', 'keep'], true) && !current_user_can('publish_products')) {
             wp_send_json_error(['message' => __('Du darfst Produkte nur als Entwurf speichern.', 'novemberkind-produkte')], 403);
         }
 
@@ -172,11 +174,22 @@ final class Ajax
                 'publish' => __('Gespeichert. Das Produkt ist jetzt im Shop zu sehen.', 'novemberkind-produkte'),
                 /* translators: 1: Datum, 2: Uhrzeit */
                 'future'  => self::at(__('Gespeichert. Das Produkt geht am %1$s um %2$s Uhr online.', 'novemberkind-produkte'), (int) $result->get_date_created()?->getTimestamp()),
-                default   => __('Als Entwurf gespeichert.', 'novemberkind-produkte'),
+                default   => self::kept_message($result->get_status()),
             },
             'viewUrl' => get_permalink($result->get_id()),
             'backups' => (new Backups())->summary($result->get_id()),
         ]);
+    }
+
+    /**
+     * Meldung nach dem Speichern als Entwurf oder mit beibehaltenem Status wie „Privat“.
+     */
+    private static function kept_message(string $status): string
+    {
+        $label = Html::kept_status_label($status);
+
+        /* translators: %s: Status, z. B. Privat */
+        return $label === null ? __('Als Entwurf gespeichert.', 'novemberkind-produkte') : sprintf(__('Gespeichert. Der Status bleibt „%s“.', 'novemberkind-produkte'), $label);
     }
 
     /**
@@ -343,6 +356,35 @@ final class Ajax
     private function end_absence(): void
     {
         self::back_to_list((new Absences())->end(Input::id($_POST, 'id')), App::absences_url(), static fn(): string => __('Die Abwesenheit ist beendet. Im Shop gelten wieder die normalen Lieferzeiten.', 'novemberkind-produkte'));
+    }
+
+    /**
+     * Legt eine Neuigkeit an, ändert, plant oder veröffentlicht sie.
+     */
+    private function save_news(): void
+    {
+        $id = Input::id($_POST, 'id');
+        if ($id && !current_user_can('edit_post', $id)) {
+            self::deny();
+        }
+        if (!in_array(Input::choice($_POST, 'status', [...News::STATUSES, 'keep'], 'draft'), ['draft', 'keep'], true) && !current_user_can('publish_posts')) {
+            wp_send_json_error(['message' => __('Du darfst Neuigkeiten nur als Entwurf speichern.', 'novemberkind-produkte')], 403);
+        }
+
+        self::back_to_list((new News())->save($_POST, $id), App::news_url(), static fn(array $news): string => match ($news['status']) {
+            'publish' => __('Gespeichert. Die Neuigkeit ist jetzt im Shop zu sehen.', 'novemberkind-produkte'),
+            /* translators: 1: Datum, 2: Uhrzeit */
+            'future'  => self::at(__('Gespeichert. Die Neuigkeit erscheint am %1$s um %2$s Uhr.', 'novemberkind-produkte'), $news['date']),
+            default   => self::kept_message($news['status']),
+        });
+    }
+
+    /**
+     * Legt eine Neuigkeit in den Papierkorb.
+     */
+    private function delete_news(): void
+    {
+        self::delete_entry((new News())->delete(...), App::news_url(), __('Die Neuigkeit liegt im Papierkorb.', 'novemberkind-produkte'));
     }
 
     /**

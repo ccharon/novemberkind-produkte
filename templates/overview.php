@@ -101,7 +101,7 @@ defined('ABSPATH') || exit;
                                 </span>
                             <?php else : ?>
                                 <span class="nkp-badge nkp-badge--<?php echo $is_online ? 'online' : 'draft'; ?>">
-                                    <?php echo $is_online ? esc_html__('Online', 'novemberkind-produkte') : esc_html__('Entwurf', 'novemberkind-produkte'); ?>
+                                    <?php echo $is_online ? esc_html__('Online', 'novemberkind-produkte') : esc_html(Html::kept_status_label($product->get_status()) ?? __('Entwurf', 'novemberkind-produkte')); ?>
                                 </span>
                             <?php endif; ?>
                             <?php if (!$product_type) : ?>

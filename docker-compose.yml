@@ -19,6 +19,8 @@ x-wordpress-env: &wordpress-env
     define('WP_DEBUG_DISPLAY', false);
     define('SCRIPT_DEBUG', true);
     define('WP_ENVIRONMENT_TYPE', 'local');
+    // WP-CLI läuft ohne OPcache und braucht mit WooCommerce und Germanized mehr als die 128 MB des Images
+    define('WP_MEMORY_LIMIT', '256M');
     define('NOVEMBERKIND_PRODUKTE_ANTHROPIC_KEY', getenv('NOVEMBERKIND_PRODUKTE_ANTHROPIC_KEY') ?: '');
 
 services:
@@ -43,7 +45,7 @@ services:
       db:
         condition: service_healthy
     ports:
-      - "8888:80"
+      - "127.0.0.1:8888:80"
     environment: *wordpress-env
     volumes: *wordpress-volumes
 
@@ -51,7 +53,7 @@ services:
     # Fängt alle Mails der Testumgebung ab, Ansicht unter http://localhost:8025
     image: axllent/mailpit
     ports:
-      - "8025:8025"
+      - "127.0.0.1:8025:8025"
 
   cli:
     image: wordpress:cli-php8.3

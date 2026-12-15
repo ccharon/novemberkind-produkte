@@ -49,7 +49,7 @@ $footer_link = 'color:#ffffff;text-decoration:underline;';
     </style>
     <?php if ($css !== null && $css !== '') : ?>
         <style>
-            <?php echo $css; // phpcs:ignore WordPress.Security.EscapeOutput -- NewsletterHtml::css() entfernt alles, was das Element verlassen könnte ?>
+            <?php echo str_replace('<', '\\3C ', $css); // phpcs:ignore WordPress.Security.EscapeOutput -- ohne „<“ kann das CSS das Element nicht verlassen ?>
         </style>
     <?php endif; ?>
 </head>
