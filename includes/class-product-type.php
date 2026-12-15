@@ -416,7 +416,8 @@ final class ProductType
         if ($product->get_meta(self::META_CUSTOM_DESCRIPTION) === 'yes') {
             return true;
         }
-        $normalize = static fn(string $html): string => (string) preg_replace('/\s+/', ' ', trim($html));
+        // Beide Seiten durch wp_kses_post, weil neuere WordPress-Versionen dabei die Attribute umsortieren
+        $normalize = static fn(string $html): string => (string) preg_replace('/\s+/', ' ', trim(wp_kses_post($html)));
 
         return $normalize($product->get_description()) !== $normalize($this->description($this->context_from_product($product)));
     }
