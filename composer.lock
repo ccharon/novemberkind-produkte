@@ -8,16 +8,16 @@
     "packages": [
         {
             "name": "anthropic-ai/sdk",
-            "version": "v1.16.0",
+            "version": "v1.21.0",
             "source": {
                 "type": "git",
                 "url": "https://github.com/anthropics/anthropic-sdk-php.git",
-                "reference": "bdb40d19c7ad4d140bed384012209cbde9eb96dc"
+                "reference": "f90ac38bb40b21c3282082eef40bac71919411bd"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/anthropics/anthropic-sdk-php/zipball/bdb40d19c7ad4d140bed384012209cbde9eb96dc",
-                "reference": "bdb40d19c7ad4d140bed384012209cbde9eb96dc",
+                "url": "https://api.github.com/repos/anthropics/anthropic-sdk-php/zipball/f90ac38bb40b21c3282082eef40bac71919411bd",
+                "reference": "f90ac38bb40b21c3282082eef40bac71919411bd",
                 "shasum": ""
             },
             "require": {
@@ -67,9 +67,9 @@
             "description": "Anthropic PHP SDK",
             "support": {
                 "issues": "https://github.com/anthropics/anthropic-sdk-php/issues",
-                "source": "https://github.com/anthropics/anthropic-sdk-php/tree/v1.16.0"
+                "source": "https://github.com/anthropics/anthropic-sdk-php/tree/v1.21.0"
             },
-            "time": "2026-12-01T16:37:39+00:00"
+            "time": "2026-12-14T20:11:09+00:00"
         },
         {
             "name": "nyholm/psr7",
@@ -568,16 +568,16 @@
         },
         {
             "name": "standard-webhooks/standard-webhooks",
-            "version": "v1.4.0",
+            "version": "v1.4.2",
             "source": {
                 "type": "git",
                 "url": "https://github.com/standard-webhooks/standard-webhooks.git",
-                "reference": "0e866a9b06be9eb59ac7cc5b4bed10725a16c830"
+                "reference": "d897a9ffdcbb694d8b7fcfbbe18aba43fe0dbddf"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/standard-webhooks/standard-webhooks/zipball/0e866a9b06be9eb59ac7cc5b4bed10725a16c830",
-                "reference": "0e866a9b06be9eb59ac7cc5b4bed10725a16c830",
+                "url": "https://api.github.com/repos/standard-webhooks/standard-webhooks/zipball/d897a9ffdcbb694d8b7fcfbbe18aba43fe0dbddf",
+                "reference": "d897a9ffdcbb694d8b7fcfbbe18aba43fe0dbddf",
                 "shasum": ""
             },
             "require": {
@@ -607,9 +607,9 @@
             ],
             "support": {
                 "issues": "https://github.com/standard-webhooks/standard-webhooks/issues",
-                "source": "https://github.com/standard-webhooks/standard-webhooks/tree/v1.4.0"
+                "source": "https://github.com/standard-webhooks/standard-webhooks/tree/v1.4.2"
             },
-            "time": "2026-12-02T17:17:39+00:00"
+            "time": "2026-12-04T16:21:40+00:00"
         },
         {
             "name": "symfony/polyfill-php82",
