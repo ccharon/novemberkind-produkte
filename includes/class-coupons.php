@@ -8,7 +8,7 @@ defined('ABSPATH') || exit;
 
 /**
  * Gutscheincodes über die WooCommerce-Gutscheine: Prozent-Rabatt oder kostenloser Versand mit den vorhandenen Versandarten.
- * Gutscheine werden nie gelöscht, nur deaktiviert.
+ * Löschen legt eigene, nicht mehr gültige Gutscheine in den Papierkorb.
  *
  * @phpstan-type Coupon array{id: int, code: string, kind: string, percent: int, expires: string, once: bool, active: bool, expired: bool, usage: int, own: bool, edit_url: string}
  */

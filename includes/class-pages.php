@@ -90,7 +90,7 @@ final class Pages
      */
     public function edit_product(string $id): array
     {
-        $product = wc_get_product((int) $id);
+        $product = ProductService::find((int) $id);
         $type    = $product ? ProductType::detect($product) : null;
         if ($product && !$type && current_user_can('edit_post', $product->get_id())) {
             // Produkte ohne Vorlage werden in der WooCommerce-Maske bearbeitet
@@ -185,6 +185,11 @@ final class Pages
     {
         $news = $id === 'neu' ? null : News::get((int) $id);
         $allowed = $news === null || current_user_can('edit_post', $news['id']);
+        if ($news && $allowed && $news['external']) {
+            // Tabellen, Videos und Ähnliches gingen im Editor hier verloren
+            wp_safe_redirect((string) get_edit_post_link($news['id'], 'raw'));
+            exit;
+        }
 
         return self::page(
             'news-form',

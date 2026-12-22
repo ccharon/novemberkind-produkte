@@ -35,17 +35,19 @@ final class Updater
     /**
      * Meldet WordPress die neueste Version aus den GitHub-Releases. Antwortet GitHub nicht, gilt die installierte Version als aktuell.
      *
-     * @param array<string, mixed>|false $update
-     * @param array<string, string>      $plugin_data
-     * @return array<string, mixed>|false
+     * Den Filter teilen sich alle Plugins mit Updates von GitHub, fremde Werte gehen unverändert zurück.
+     *
+     * @param mixed $update      Angebot als Array oder false
+     * @param mixed $plugin_data Kopfdaten des Plugins
      */
-    public function check(array|false $update, array $plugin_data, string $plugin_file): array|false
+    public function check(mixed $update, mixed $plugin_data = [], mixed $plugin_file = ''): mixed
     {
         if ($plugin_file !== plugin_basename(PLUGIN_FILE)) {
             return $update;
         }
 
-        $release = $this->latest_release();
+        $plugin_data = (array) $plugin_data;
+        $release     = $this->latest_release();
         if ($release === null) {
             // Antwortet GitHub nicht, als aktuell melden; sonst blendet WordPress den Schalter für automatische Updates aus
             return [

@@ -117,6 +117,13 @@ check 'Sicherung enthält den alten Namen' "$(python3 -c "import json; print(jso
 check 'Sicherung ohne Nonce abgelehnt' "$(curl -s -b "$JAR" -o /dev/null -w '%{http_code}' "$(sed 's/_wpnonce=[^&]*/_wpnonce=falsch/' <<<"$backup_url")")" 403
 check 'Sicherung ohne Anmeldung nicht erreichbar' "$(curl -s -o /dev/null -w '%{http_code}' "$backup_url")" 400
 bin/wp post list --post_type=novemberkind_backup --post_status=private --post_parent="$product_id" --format=ids | xargs -r bin/wp post delete --force >/dev/null
+check 'Bestand inzwischen geändert: Fehler mit aktuellem Bestand' "$(ajax -d action=novemberkind_produkte_save -d "nonce=$nonce" -d type=card -d "product_id=$product_id" -d "sku=$sku" \
+  -d motif=x -d format=quer -d price=3 -d stock=9 -d stock_original=7)/$(json "'stock' in d['data']['fields'], d['data']['stock']")" "422/True {'stock': ''}"
+check 'Name mit & kommt lesbar zurück' "$(ajax -d action=novemberkind_produkte_save -d "nonce=$nonce" -d type=card -d "product_id=$product_id" -d "sku=$sku" \
+  --data-urlencode 'motif=Tee & Kekse' -d format=quer -d price=3 -d stock=9 -d stock_original=)/$(json "d['data']['name'], d['data']['stock']['stock']")" '200/Karte: Tee & Kekse 9'
+bin/wp post update "$product_id" --post_status=trash >/dev/null
+check 'Produkt im Papierkorb: Formular liefert 404' "$(curl -s -b "$JAR" -o /dev/null -w '%{http_code}' "$APP/$product_id/")" 404
+bin/wp post list --post_type=novemberkind_backup --post_status=private --post_parent="$product_id" --format=ids | xargs -r bin/wp post delete --force >/dev/null
 for id in $product_id $image_id; do bin/wp post delete "$id" --force >/dev/null; done
 
 shop_url=$(bin/wp eval 'echo wc_get_page_permalink("shop");')
@@ -216,6 +223,7 @@ bin/wp role delete nkp_nur_produkte >/dev/null
 check 'Neuigkeiten: Liste lädt' "$(curl -s -b "$JAR" -o /dev/null -w '%{http_code}' "$APP/neuigkeiten/")" 200
 news_page=$(curl -s -b "$JAR" "$APP/neuigkeiten/neu/")
 check 'Neuigkeiten: Formular mit Blockeditor' "$(grep -c 'data-nkp-block-source' <<<"$news_page")/$(grep -c 'assets/js/news-form.js' <<<"$news_page")/$(grep -c 'wp-includes/js/dist/block-editor' <<<"$news_page")" 1/1/1
+check 'Neuigkeiten: Inhalt gesperrt, bis der Editor aufgebaut ist' "$(grep -c 'name="blocks"[^>]* disabled' <<<"$news_page")" 1
 check 'Neuigkeiten: unbekannte Neuigkeit liefert 404' "$(curl -s -b "$JAR" -o /dev/null -w '%{http_code}' "$APP/neuigkeiten/999999/")" 404
 check 'Neuigkeiten: ohne Nonce abgelehnt' "$(ajax -d action=novemberkind_produkte_save_news -d nonce=falsch -d title=x)" 403
 check 'Neuigkeiten: Pflichtfehler am Feld' "$(ajax -d action=novemberkind_produkte_save_news -d "nonce=$nonce" -d title= -d status=draft)/$(json "sorted(d['data']['fields'])")" "422/['content', 'title']"
@@ -223,6 +231,8 @@ check 'Neuigkeiten: Online stellen erfolgreich' "$(ajax -d action=novemberkind_p
 news_id=$(json "d['data']['id']")
 check 'Neuigkeiten: Beitrag im Shop zu sehen' "$(curl -s "$(bin/wp post url "$news_id")" | grep -c 'Frisch aus der Werkstatt')" 1
 check 'Neuigkeiten: Formular der Neuigkeit lädt' "$(curl -s -b "$JAR" -o /dev/null -w '%{http_code}' "$APP/neuigkeiten/$news_id/")" 200
+bin/wp post update "$news_id" --post_content='<table><tr><td>1</td></tr></table>' >/dev/null
+check 'Neuigkeiten: Beitrag mit Tabelle öffnet in WordPress' "$(curl -s -b "$JAR" -o /dev/null -w '%{http_code} %{redirect_url}' "$APP/neuigkeiten/$news_id/" | grep -c "^302 .*post.php?post=$news_id")" 1
 check 'Neuigkeiten: Löschen erfolgreich' "$(ajax -d action=novemberkind_produkte_delete_news -d "nonce=$nonce" -d "id=$news_id")" 200
 check 'Neuigkeiten: gelöschte Neuigkeit im Papierkorb' "$(bin/wp post get "$news_id" --field=post_status)" trash
 bin/wp post delete "$news_id" --force >/dev/null
@@ -237,6 +247,7 @@ check 'Newsletter: Liste lädt' "$(curl -s -b "$JAR" -o /dev/null -w '%{http_cod
 check 'Newsletter: Formular lädt' "$(curl -s -b "$JAR" -o /dev/null -w '%{http_code}' "$APP/newsletter/neu/")" 200
 form_page=$(curl -s -b "$JAR" "$APP/newsletter/neu/")
 check 'Newsletter: Formular mit Blockeditor aus WordPress' "$(grep -c 'data-nkp-block-source' <<<"$form_page")/$(grep -c 'wp-includes/js/dist/block-editor' <<<"$form_page")/$(grep -c 'wp-includes/css/dist/block-editor/style' <<<"$form_page")" 1/1/1
+check 'Newsletter: Inhalt gesperrt, bis der Editor aufgebaut ist' "$(grep -c 'name="blocks"[^>]* disabled' <<<"$form_page")" 1
 check 'Newsletter: unbekannte Ausgabe liefert 404' "$(curl -s -b "$JAR" -o /dev/null -w '%{http_code}' "$APP/newsletter/999999/")" 404
 check 'Newsletter: ohne Nonce abgelehnt' "$(ajax -d action=novemberkind_produkte_save_newsletter -d nonce=falsch -d subject=x)" 403
 check 'Newsletter: Pflichtfehler liefert 422' "$(ajax -d action=novemberkind_produkte_save_newsletter -d "nonce=$nonce" -d subject=)" 422
@@ -280,6 +291,8 @@ check 'Formular merkt sich den Empfänger der Testmail' "$(curl -s -b "$JAR" "$A
 bin/wp user meta delete shop _novemberkind_produkte_test_email >/dev/null
 check 'Verschicken erfolgreich' "$(ajax -d action=novemberkind_produkte_save_newsletter -d "nonce=$nonce" -d subject=HTTP-Newsletter --data-urlencode "$(blocks 'Neuigkeiten')" -d send=now)" 200
 issue_id=$(grep -oP '"id":\K\d+' "$TMP/body")
+# Der Abstand zum letzten Päckchen soll einen zweiten Testlauf kurz danach nicht aufhalten
+bin/wp option delete novemberkind_produkte_newsletter_last_batch >/dev/null 2>&1
 bin/wp action-scheduler run --hooks=novemberkind_produkte_newsletter_batch --quiet >/dev/null 2>&1
 check 'Newsletter angekommen' "$(mail_text http-abo@example.org | grep -c 'Neuigkeiten')" 1
 message_id=$(curl -s "$MAILPIT/api/v1/search?query=to:http-abo@example.org%20subject:HTTP-Newsletter" | python3 -c "import json,sys; print(json.load(sys.stdin)['messages'][0]['ID'])")

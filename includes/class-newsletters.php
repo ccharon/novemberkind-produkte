@@ -32,6 +32,10 @@ final class Newsletters
     public const HOOK_BATCH = 'novemberkind_produkte_newsletter_batch';
     private const GROUP = 'novemberkind-produkte';
     private const LOCK_PREFIX = 'nkp_newsletter_';
+    // Anstelle einer ID: Sperre für den Versand aller Ausgaben zusammen
+    private const SHARED_LOCK = 0;
+    // Beginn des letzten Päckchens, egal von welcher Ausgabe
+    public const LAST_BATCH_OPTION = 'novemberkind_produkte_newsletter_last_batch';
 
     /**
      * Meldet den Inhaltstyp und die Aufgaben für den Action Scheduler an.
@@ -126,6 +130,9 @@ final class Newsletters
             $errors['preheader'] = sprintf(__('Die Vorschauzeile darf höchstens %d Zeichen lang sein.', 'novemberkind-produkte'), self::PREHEADER_MAX_LENGTH);
         }
 
+        if (!array_key_exists('blocks', $data)) {
+            $errors['content'] = NewsletterHtml::editor_missing();
+        }
         // Browser senden Zeilenumbrüche in Formularen als CRLF
         $blocks = str_replace("\r\n", "\n", wp_unslash(Input::value($data, 'blocks')));
         if (strlen($blocks) > NewsletterHtml::MAX_BYTES) {
@@ -335,10 +342,42 @@ final class Newsletters
             return;
         }
         try {
-            $this->send_locked_batch($id);
+            $this->send_shared_batch($id);
         } finally {
             self::unlock($id);
         }
+    }
+
+    /**
+     * Die Grenze des Hosters gilt für alle Mails zusammen, deshalb teilen sich mehrere Ausgaben Sperre und Abstand.
+     */
+    private function send_shared_batch(int $id): void
+    {
+        if (!self::lock(self::SHARED_LOCK)) {
+            as_schedule_single_action(time() + self::BATCH_INTERVAL, self::HOOK_BATCH, ['id' => $id], self::GROUP);
+            return;
+        }
+        try {
+            $next = self::next_batch_at();
+            if ($next > time()) {
+                as_schedule_single_action($next, self::HOOK_BATCH, ['id' => $id], self::GROUP);
+                return;
+            }
+            $this->send_locked_batch($id);
+        } finally {
+            self::unlock(self::SHARED_LOCK);
+        }
+    }
+
+    /**
+     * Frühester Zeitpunkt für das nächste Päckchen, frisch aus der Datenbank, weil auch andere Prozesse versenden.
+     */
+    private static function next_batch_at(): int
+    {
+        wp_cache_delete(self::LAST_BATCH_OPTION, 'options');
+        wp_cache_delete('notoptions', 'options');
+
+        return min((int) get_option(self::LAST_BATCH_OPTION, 0), time()) + self::BATCH_INTERVAL;
     }
 
     private function send_locked_batch(int $id): void
@@ -352,6 +391,9 @@ final class Newsletters
         $mail  = NewsletterMail::render($issue);
         $queue = array_map('intval', (array) get_post_meta($id, self::META_QUEUE, true));
         $batch = array_splice($queue, 0, self::batch_size());
+        if ($batch !== []) {
+            update_option(self::LAST_BATCH_OPTION, time(), false);
+        }
         update_post_meta($id, self::META_QUEUE, $queue);
         if ($queue !== []) {
             as_schedule_single_action(time() + self::BATCH_INTERVAL, self::HOOK_BATCH, ['id' => $id], self::GROUP);

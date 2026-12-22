@@ -10,7 +10,7 @@ defined('ABSPATH') || exit;
  * Neuigkeiten auf der Startseite: WordPress-Beiträge der Kategorie „Neuigkeiten“, die das Blog-Modul von Divi zeigt.
  * Andere Beiträge bleiben unberührt.
  *
- * @phpstan-type Entry array{id: int, title: string, blocks: string, image_id: int, status: string, date: int, modified: int, url: string}
+ * @phpstan-type Entry array{id: int, title: string, blocks: string, image_id: int, status: string, date: int, modified: int, url: string, external: bool}
  */
 final class News
 {
@@ -109,6 +109,9 @@ final class News
             $errors['title'] = sprintf(__('Der Titel darf höchstens %d Zeichen lang sein.', 'novemberkind-produkte'), self::TITLE_MAX_LENGTH);
         }
 
+        if (!array_key_exists('blocks', $data)) {
+            $errors['content'] = NewsletterHtml::editor_missing();
+        }
         // Browser senden Zeilenumbrüche in Formularen als CRLF
         $blocks = str_replace("\r\n", "\n", wp_unslash(Input::value($data, 'blocks')));
         if (strlen($blocks) > NewsletterHtml::MAX_BYTES) {
@@ -151,8 +154,12 @@ final class News
     public function save(array $data, int $id = 0): array|\WP_Error
     {
         $existing = $id > 0 ? get_post($id) : null;
-        if ($id > 0 && self::get($id) === null) {
+        $current  = $id > 0 ? self::get($id) : null;
+        if ($id > 0 && $current === null) {
             return new \WP_Error('not_found', __('Diese Neuigkeit gibt es nicht mehr.', 'novemberkind-produkte'));
+        }
+        if ($current !== null && $current['external']) {
+            return new \WP_Error('external', __('Diese Neuigkeit enthält Teile, die beim Speichern hier verloren gingen, z. B. eine Tabelle oder ein Video. Bitte bearbeite sie in WordPress.', 'novemberkind-produkte'));
         }
         $values = $this->parse($data, $existing instanceof \WP_Post ? $existing : null);
         if (is_wp_error($values)) {
@@ -167,6 +174,8 @@ final class News
         ];
         if ($existing instanceof \WP_Post) {
             $post['ID'] = $existing->ID;
+            // Leer lässt das Template unverändert; ein Template aus einem früheren Theme meldet WordPress sonst als Fehler
+            $post['page_template'] = '';
         } else {
             $category = self::category_id(true);
             if ($category === 0) {
@@ -180,11 +189,17 @@ final class News
             $date = time();
         }
         if ($date !== null) {
-            $post += ['post_date' => Time::format('Y-m-d H:i:s', $date), 'post_date_gmt' => gmdate('Y-m-d H:i:s', $date), 'edit_date' => true];
+            // Ohne GMT-Datum bekommt ein Entwurf erst beim Veröffentlichen sein Datum
+            $floating = in_array($values['status'], ['draft', 'pending'], true);
+            $post += [
+                'post_date'     => Time::format('Y-m-d H:i:s', $date),
+                'post_date_gmt' => $floating ? '0000-00-00 00:00:00' : gmdate('Y-m-d H:i:s', $date),
+                'edit_date'     => true,
+            ];
         }
 
-        // wp_insert_post erwartet Werte mit Slashes wie aus einem Formular
-        $post_id = wp_insert_post(wp_slash($post), true);
+        // Beide erwarten Werte mit Slashes wie aus einem Formular. Nur wp_update_post behält Datum, Auszug, Passwort und Autor.
+        $post_id = $existing instanceof \WP_Post ? wp_update_post(wp_slash($post), true) : wp_insert_post(wp_slash($post), true);
         if (is_wp_error($post_id)) {
             return $post_id;
         }
@@ -241,6 +256,8 @@ final class News
             'date'     => (int) get_post_timestamp($post),
             'modified' => (int) get_post_timestamp($post, 'modified'),
             'url'      => (string) get_permalink($post),
+            // Mit Inhalten, die der Editor hier nicht kennt: nur in WordPress bearbeiten
+            'external' => NewsletterHtml::has_unsupported($post->post_content),
         ];
     }
 }

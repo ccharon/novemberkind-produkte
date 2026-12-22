@@ -29,6 +29,11 @@ $catch_mail = static function ($pre, array $atts) use (&$mails) {
 add_filter('pre_wp_mail', $catch_mail, 10, 2);
 $subscribers = new Subscribers();
 $newsletters = new Newsletters();
+// Verschickt das nächste Päckchen, als wäre der Abstand zum vorigen schon vergangen
+$next_batch_of = static function (int $id) use ($newsletters): void {
+    delete_option(Newsletters::LAST_BATCH_OPTION);
+    $newsletters->send_batch($id);
+};
 $test_subscribers = [];
 $confirm_new = static function (string $email) use ($subscribers, &$test_subscribers): array {
     $subscribers->subscribe($email, 'form');
@@ -126,6 +131,9 @@ check('Tags im Betreff werden entfernt', $newsletters->parse(['subject' => '<b>F
 check('Zeilenumbrüche aus dem Browser werden vereinheitlicht', !str_contains($newsletters->parse(['subject' => 'x', 'blocks' => str_replace("\n", "\r\n", $design['blocks'])])['blocks'], "\r"));
 check('zu großer Inhalt wird abgelehnt', array_keys($newsletters->parse(['subject' => 'x', 'blocks' => $design['blocks'] . str_repeat(' ', NewsletterHtml::MAX_BYTES)])->get_error_data()) === ['content']);
 
+$without_editor = $newsletters->save(array_diff_key($issue_data, ['blocks' => '']), $draft['id']);
+check('ohne aufgebauten Editor wird nichts gespeichert', is_wp_error($without_editor) && array_keys($without_editor->get_error_data()) === ['content'] && Newsletters::get($draft['id'])['blocks'] === $draft['blocks']);
+
 $mails = [];
 check('Testmail an eine Adresse', $newsletters->send_test(wp_slash($issue_data), 'shop@example.org') === true && count($mails) === 1 && $mails[0]['subject'] === '[Test] Tee & Kekse \\o/');
 
@@ -171,11 +179,24 @@ check('gesperrte Ausgabe lässt sich nicht speichern', is_wp_error($locked_save 
 $other_db->query($other_db->prepare('SELECT RELEASE_LOCK(%s)', $lock_name));
 $other_db->close();
 as_unschedule_all_actions(Newsletters::HOOK_BATCH, ['id' => $sending['id']], 'novemberkind-produkte');
-$newsletters->send_batch($sending['id']);
+$next_batch_of($sending['id']);
 $after_first = Newsletters::get($sending['id']);
 $next_batch = as_next_scheduled_action(Newsletters::HOOK_BATCH, ['id' => $sending['id']], 'novemberkind-produkte');
 check('nächstes Päckchen etwa eine Minute später geplant', is_int($next_batch) && $next_batch >= time() + Newsletters::BATCH_INTERVAL - 10);
 check('erstes Päckchen mit 4 Mails, Rest geplant', count($mails) === Newsletters::batch_size() && $after_first['sent'] === Newsletters::batch_size() && $after_first['status'] === 'sending' && as_next_scheduled_action(Newsletters::HOOK_BATCH, ['id' => $sending['id']], 'novemberkind-produkte') !== false);
+// Die Grenze des Hosters gilt für alle Ausgaben zusammen
+$parallel = $newsletters->save(wp_slash(['send' => 'now'] + $issue_data));
+$issue_ids[] = $parallel['id'];
+as_unschedule_all_actions(Newsletters::HOOK_BATCH, ['id' => $parallel['id']], 'novemberkind-produkte');
+$newsletters->send_batch($parallel['id']);
+check('zweite Ausgabe wartet, bis der Abstand zum letzten Päckchen vergangen ist', count($mails) === Newsletters::batch_size() && Newsletters::remaining($parallel['id']) === $recipients
+    && as_next_scheduled_action(Newsletters::HOOK_BATCH, ['id' => $parallel['id']], 'novemberkind-produkte') === (int) get_option(Newsletters::LAST_BATCH_OPTION) + Newsletters::BATCH_INTERVAL);
+$other_db = new wpdb(DB_USER, DB_PASSWORD, DB_NAME, DB_HOST);
+$shared_name = (new ReflectionMethod(Newsletters::class, 'lock_name'))->invoke(null, 0);
+$other_db->query($other_db->prepare('SELECT GET_LOCK(%s, 0)', $shared_name));
+$next_batch_of($parallel['id']);
+check('zweite Ausgabe wartet, solange ein anderes Päckchen läuft', count($mails) === Newsletters::batch_size() && Newsletters::remaining($parallel['id']) === $recipients);
+$other_db->close();
 // Eine Testadresse aus einem späteren Päckchen meldet sich zwischendurch ab
 $queued = array_values(array_intersect((array) get_post_meta($sending['id'], Newsletters::META_QUEUE, true), $test_subscribers));
 $leaving = Subscribers::get((int) ($queued[0] ?? 0));
@@ -187,7 +208,7 @@ check('Absender und Antwortadresse gesetzt', (bool) preg_grep('/^From: .*<' . pr
 check('Abmelden über das Token löscht die Adresse', $leaving !== null && $subscribers->unsubscribe($leaving['token']) && Subscribers::get($leaving['id']) === null);
 $batches = 1;
 while ($batches < 50 && Newsletters::get($sending['id'])['status'] === 'sending') {
-    $newsletters->send_batch($sending['id']);
+    $next_batch_of($sending['id']);
     $batches++;
 }
 $sent_issue = Newsletters::get($sending['id']);
@@ -358,6 +379,7 @@ define('NOVEMBERKIND_PRODUKTE_NEWSLETTER_PER_MINUTE', '500');
 check('Mails pro Minute aus der wp-config.php, nach oben begrenzt', Newsletters::batch_size() === 100);
 
 remove_filter('pre_wp_mail', $catch_mail, 10);
+delete_option(Newsletters::LAST_BATCH_OPTION);
 foreach ($issue_ids as $issue_id) {
     as_unschedule_all_actions(Newsletters::HOOK_BATCH, ['id' => $issue_id], 'novemberkind-produkte');
     as_unschedule_all_actions(Newsletters::HOOK_START, ['id' => $issue_id], 'novemberkind-produkte');

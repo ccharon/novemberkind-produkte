@@ -79,6 +79,7 @@
 		if (!json.success) {
 			const error = new Error(json.data?.message ?? i18n.networkError);
 			error.fields = json.data?.fields ?? {};
+			error.data = json.data ?? {};
 			throw error;
 		}
 		return json.data;
@@ -352,6 +353,8 @@
 			// Aktion und Reaktion auf Erfolg legt das Skript des Formulars fest
 			action: '',
 			onSaved: () => {},
+			// Nach einem Fehler, bekommt den Fehler mit der Antwort des Servers in error.data
+			onFailed: () => {},
 			// Vor jedem Senden, z. B. um den Editor-Inhalt ins versteckte Feld zu schreiben
 			beforeSend(prepare) {
 				prepares.push(prepare);
@@ -392,6 +395,7 @@
 				try {
 					return await post(action, new FormData(form));
 				} catch (error) {
+					controller.onFailed(error);
 					showFieldErrors(form, error.fields);
 					showToast(error.message, 'error');
 					return null;

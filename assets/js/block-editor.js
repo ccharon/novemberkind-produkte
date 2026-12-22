@@ -211,6 +211,8 @@
 		createRoot(container).render(el(Editor, { initial, onUpdate, controller, container, canvasCss }));
 		controller.beforeSend(() => {
 			form.elements.blocks.value = serialize(current);
+			// Ohne aufgebauten Editor bleibt das Feld gesperrt, dann lehnt der Server das Speichern ab
+			form.elements.blocks.disabled = false;
 		});
 	}
 
