@@ -109,7 +109,8 @@ include __DIR__ . '/form-header.php';
                 <p class="nkp-field__hint"><?php esc_html_e('Kopf mit Logo und Fuß mit Impressum, Datenschutz und Abmeldelink kommen beim Versand automatisch dazu.', 'novemberkind-produkte'); ?></p>
                 <div class="nkp-block-editor" data-nkp-block-editor></div>
                 <script type="application/json" data-nkp-block-source><?php echo wp_json_encode(['blocks' => $blocks, 'legacy' => $legacy], JSON_HEX_TAG | JSON_HEX_AMP | JSON_UNESCAPED_UNICODE); ?></script>
-                <input type="hidden" name="blocks" value="">
+                <?php // Gesperrt, bis der Editor aufgebaut ist ?>
+                <input type="hidden" name="blocks" value="" autocomplete="off" disabled>
                 <?php Html::field_error('content'); ?>
             </section>
         <?php endif; ?>

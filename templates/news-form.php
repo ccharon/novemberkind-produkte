@@ -3,7 +3,7 @@
 /**
  * Formular einer Neuigkeit: Titel, Beitragsbild, Inhalt im Blockeditor und Sichtbarkeit.
  *
- * @var array{id: int, title: string, blocks: string, image_id: int, status: string, date: int, modified: int, url: string}|null $news
+ * @var array{id: int, title: string, blocks: string, image_id: int, status: string, date: int, modified: int, url: string, external: bool}|null $news
  */
 
 declare(strict_types=1);
@@ -72,7 +72,8 @@ include __DIR__ . '/form-header.php';
             <h2 class="nkp-panel__title"><?php esc_html_e('Inhalt', 'novemberkind-produkte'); ?></h2>
             <div class="nkp-block-editor" data-nkp-block-editor></div>
             <script type="application/json" data-nkp-block-source><?php echo wp_json_encode($news_source, JSON_HEX_TAG | JSON_HEX_AMP | JSON_UNESCAPED_UNICODE); ?></script>
-            <input type="hidden" name="blocks" value="">
+            <?php // Gesperrt, bis der Editor aufgebaut ist ?>
+            <input type="hidden" name="blocks" value="" autocomplete="off" disabled>
             <?php Html::field_error('content'); ?>
         </section>
 

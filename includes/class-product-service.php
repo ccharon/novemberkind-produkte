@@ -9,13 +9,16 @@ defined('ABSPATH') || exit;
 /**
  * Legt Produkte nach der Vorlage ihrer Produktart an und ändert sie. Regeln siehe CLAUDE.md.
  *
- * @phpstan-type Values array{context: array<string, string>, with_a4: bool, sku: string, price: string, stock: ?int, status: string, publish_at: ?int, price_a4: ?string, stock_a4: ?int, sale: ?string, sale_a4: ?string, image_id: int, own_gallery: int[], description: string, custom: bool, tags: string[]}
+ * @phpstan-type Values array{context: array<string, string>, with_a4: bool, sku: string, price: string, stock: ?int, status: string, publish_at: ?int, price_a4: ?string, stock_a4: ?int, sale: ?string, sale_a4: ?string, sale_from: ?int, sale_to: ?int, image_id: int, own_gallery: int[], description: string, custom: bool, tags: string[]}
  */
 final class ProductService
 {
     public const STATUSES = ['draft', 'publish', 'future'];
     // Alle Produkte, die in der Verwaltung erscheinen, also ohne Papierkorb
     public const LISTED_STATUSES = ['publish', 'future', 'draft', 'pending', 'private'];
+
+    // Fehlerdaten mit dem aktuellen Bestand je Feld, wenn er sich seit dem Öffnen des Formulars geändert hat
+    public const STOCK_CONFLICT = 'stock_conflict';
 
     // Artikelnummern wie A000123: Muster mit der Zahl als Gruppe und Format für die nächste freie Nummer
     public const SKU_PATTERN = '/^A(\d{6})$/';
@@ -41,8 +44,8 @@ final class ProductService
     {
         $existing = null;
         if ($product_id !== 0) {
-            $existing = wc_get_product($product_id);
-            if (!$existing instanceof \WC_Product) {
+            $existing = self::find($product_id);
+            if ($existing === null) {
                 return new \WP_Error('not_found', __('Dieses Produkt gibt es nicht mehr.', 'novemberkind-produkte'));
             }
             if (ProductType::detect($existing)?->key() !== $type->key()) {
@@ -63,11 +66,28 @@ final class ProductService
             if (is_wp_error($backup)) {
                 return $backup;
             }
+            $converts = $values['with_a4'] && !$existing instanceof \WC_Product_Variable;
+            if ($converts && $values['sale'] === null) {
+                // Ein gesperrtes Angebot aus WooCommerce geht mit seinem Zeitraum auf die A6-Variante über
+                $values['sale']      = (string) $existing->get_sale_price('edit');
+                $values['sale_from'] = $existing->get_date_on_sale_from('edit')?->getTimestamp();
+                $values['sale_to']   = $existing->get_date_on_sale_to('edit')?->getTimestamp();
+            }
             // Einfache Karte bekommt A4: WooCommerce wandelt den Typ beim Speichern um, Fotos und Artikelnummer bleiben
-            $product = $values['with_a4'] && !$existing instanceof \WC_Product_Variable ? new \WC_Product_Variable($existing->get_id()) : $existing;
+            $product = $converts ? new \WC_Product_Variable($existing->get_id()) : $existing;
         }
 
         return $this->write($type, $product, $values, $existing === null);
+    }
+
+    /**
+     * Produkt, das in der Verwaltung erscheint, also nicht im Papierkorb, sonst null.
+     */
+    public static function find(int $id): ?\WC_Product
+    {
+        $product = $id > 0 ? wc_get_product($id) : null;
+
+        return $product instanceof \WC_Product && in_array($product->get_status('edit'), self::LISTED_STATUSES, true) ? $product : null;
     }
 
     /**
@@ -103,7 +123,9 @@ final class ProductService
         if ($price === null) {
             $errors['price'] = __('Bitte gib einen Preis ein, z. B. 24,90.', 'novemberkind-produkte');
         }
-        $stock = $type->is_unique() ? null : self::parse_stock($data, 'stock', $errors);
+        $stock_state = $existing ? self::stock_state($existing) : null;
+        $conflicts   = [];
+        $stock       = $type->is_unique() ? null : self::parse_stock($data, 'stock', $stock_state, $errors, $conflicts);
 
         $status     = Input::status($data, self::STATUSES, $existing instanceof \WC_Product ? $existing->get_status() : '');
         $publish_at = null;
@@ -123,7 +145,7 @@ final class ProductService
             if ($price_a4 === null) {
                 $errors['price_a4'] = __('Bitte gib einen Preis für A4 ein, z. B. 5,00.', 'novemberkind-produkte');
             }
-            $stock_a4 = self::parse_stock($data, 'stock_a4', $errors);
+            $stock_a4 = self::parse_stock($data, 'stock_a4', $stock_state, $errors, $conflicts);
         }
 
         // null heißt: Feld nicht gesendet, der bisherige Angebotspreis bleibt (z. B. mit Zeitraum aus WooCommerce)
@@ -131,7 +153,12 @@ final class ProductService
         $sale_a4 = $with_a4 ? self::parse_sale($data, 'sale_a4', $price_a4, $errors) : null;
 
         if ($errors !== [] || $price === null) {
-            return Input::invalid($errors);
+            $error = Input::invalid($errors);
+            if ($conflicts !== []) {
+                $error->add_data($conflicts, self::STOCK_CONFLICT);
+            }
+
+            return $error;
         }
 
         $image_id    = Input::id($data, 'image_id');
@@ -154,6 +181,8 @@ final class ProductService
             'stock_a4'    => $stock_a4,
             'sale'        => $sale,
             'sale_a4'     => $sale_a4,
+            'sale_from'   => null,
+            'sale_to'     => null,
             'image_id'    => $image_id,
             'own_gallery' => $own_gallery,
             'description' => $description,
@@ -264,6 +293,8 @@ final class ProductService
                 'stock_a4' => $values['stock_a4'],
                 'sale'     => $values['sale'],
                 'sale_a4'  => $values['sale_a4'],
+                'sale_from' => $values['sale_from'],
+                'sale_to'   => $values['sale_to'],
             ], $sku_changed);
         }
 
@@ -271,14 +302,45 @@ final class ProductService
     }
 
     /**
-     * Lagerbestand aus dem Formular: leer heißt, der Bestand wird nicht gezählt.
+     * Bestand für das Formular, leer heißt nicht gezählt. `stock_a4` nur bei Karten in A4.
      *
-     * @param array<string, mixed>  $data
-     * @param array<string, string> $errors
+     * @return array{stock: string, stock_a4: string}
      */
-    private static function parse_stock(array $data, string $field, array &$errors): ?int
+    public static function stock_state(\WC_Product $product): array
+    {
+        $values = CardSizes::values($product, '');
+
+        return ['stock' => $values['stock'], 'stock_a4' => $values['stock_a4']];
+    }
+
+    /**
+     * Lagerbestand aus dem Formular: leer heißt, der Bestand wird nicht gezählt. `<Feld>_original` ist der Stand beim
+     * Öffnen des Formulars: Ein unverändertes Feld behält den aktuellen Bestand, damit Verkäufe zählen. Haben sich
+     * Feld und Bestand geändert, ist das ein Fehler.
+     *
+     * @param array<string, mixed>       $data
+     * @param array<string, string>|null $current   Bestand je Feld, null bei neuen Produkten
+     * @param array<string, string>      $errors
+     * @param array<string, string>      $conflicts aktueller Bestand der Felder mit Konflikt
+     */
+    private static function parse_stock(array $data, string $field, ?array $current, array &$errors, array &$conflicts): ?int
     {
         $raw = trim(Input::value($data, $field));
+        if ($current !== null && array_key_exists("{$field}_original", $data)) {
+            $original = trim(Input::value($data, "{$field}_original"));
+            $now      = $current[$field];
+            if ($raw === $original) {
+                return $now === '' ? null : (int) $now;
+            }
+            if ($now !== $original && $raw !== $now) {
+                $label = static fn(string $stock): string => $stock === '' ? __('nicht gezählt', 'novemberkind-produkte') : $stock;
+                /* translators: 1: Bestand beim Öffnen, 2: aktueller Bestand */
+                $errors[$field]    = sprintf(__('Der Lagerbestand hat sich inzwischen geändert, z. B. durch einen Verkauf (vorher: %1$s, jetzt: %2$s). Bitte prüfe deine Eingabe und speichere noch einmal.', 'novemberkind-produkte'), $label($original), $label($now));
+                $conflicts[$field] = $now;
+
+                return null;
+            }
+        }
         if ($raw !== '' && !ctype_digit($raw)) {
             $errors[$field] = __('Der Lagerbestand muss eine ganze Zahl ab 0 sein.', 'novemberkind-produkte');
         }

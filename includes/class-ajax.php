@@ -97,10 +97,11 @@ final class Ajax
     private static function fail(\WP_Error $error, int $status = 422): never
     {
         $fields = $error->get_error_data();
+        $stock  = $error->get_error_data(ProductService::STOCK_CONFLICT);
         wp_send_json_error([
             'message' => $error->get_error_message(),
             'fields'  => is_array($fields) && $fields !== [] ? $fields : new \stdClass(),
-        ], $status);
+        ] + (is_array($stock) ? ['stock' => $stock] : []), $status);
     }
 
     /**
@@ -168,7 +169,8 @@ final class Ajax
 
         wp_send_json_success([
             'id'      => $result->get_id(),
-            'name'    => $result->get_name(),
+            // WordPress speichert den Namen mit Entitäten wie &amp;, das Skript zeigt ihn als Text
+            'name'    => wp_specialchars_decode($result->get_name(), ENT_QUOTES),
             'status'  => $result->get_status(),
             'message' => match ($result->get_status()) {
                 'publish' => __('Gespeichert. Das Produkt ist jetzt im Shop zu sehen.', 'novemberkind-produkte'),
@@ -178,6 +180,7 @@ final class Ajax
             },
             'viewUrl' => get_permalink($result->get_id()),
             'backups' => (new Backups())->summary($result->get_id()),
+            'stock'   => ProductService::stock_state($result),
         ]);
     }
 

@@ -523,3 +523,69 @@ check('fehlender Zeitpunkt wird abgelehnt', is_wp_error($missing) && isset($miss
 $now_online = $service->save(ProductType::get('button'), ['status' => 'publish'] + $planned_data, $planned->get_id());
 check('sofort online statt geplant', get_post_status($planned->get_id()) === 'publish' && $now_online->get_date_created()->getTimestamp() <= time());
 check('keine Veröffentlichung mehr eingeplant', wp_next_scheduled('publish_future_post', [$planned->get_id()]) === false);
+
+section('Vorschlag über das SDK (ohne echte Anfrage)');
+$had_key = NovemberkindProdukte\Suggestions::api_key() !== '';
+$had_key || putenv('NOVEMBERKIND_PRODUKTE_ANTHROPIC_KEY=test');
+$api_calls = [];
+$fake_api = static function ($pre, array $args, string $url) use (&$api_calls) {
+    $api_calls[] = [$url, json_decode((string) $args['body'], true)];
+    return ['response' => ['code' => 200, 'message' => 'OK'], 'headers' => ['content-type' => 'application/json'], 'cookies' => [], 'filename' => null, 'body' => wp_json_encode([
+        'id' => 'msg_test', 'type' => 'message', 'role' => 'assistant', 'model' => 'test', 'stop_reason' => 'end_turn', 'stop_sequence' => null,
+        'usage' => ['input_tokens' => 1, 'output_tokens' => 1],
+        'content' => [['type' => 'text', 'text' => wp_json_encode(['mode' => 'neu', 'title' => 'Karte: Otter', 'description' => '<p>Ein Otter.</p>', 'tags' => ['Otter']])]],
+    ])];
+};
+add_filter('pre_http_request', $fake_api, 1, 3);
+$sdk_result = $suggestions->suggest(ProductType::get('card'), ['motif' => 'Otter']);
+remove_filter('pre_http_request', $fake_api, 1);
+$had_key || putenv('NOVEMBERKIND_PRODUKTE_ANTHROPIC_KEY');
+check('genau eine Anfrage an die Messages-API', count($api_calls) === 1 && str_ends_with($api_calls[0][0], '/v1/messages') && ($api_calls[0][1]['model'] ?? '') !== '');
+check('Antwort des SDK kommt bereinigt an', is_array($sdk_result) && $sdk_result['title'] === 'Otter' && $sdk_result['tags'] === ['otter']);
+
+section('Verkäufe bei offenem Formular');
+$stock_data = ['sku' => ShopData::next_sku(), 'motif' => 'Bestandstest', 'price' => '2,5', 'width' => '5', 'height' => '5', 'finish' => 'matt', 'stock' => '5', 'stock_original' => ''];
+$stocked = $service->save(ProductType::get('sticker'), $stock_data);
+$cleanup['products'][] = $stocked->get_id();
+check('neues Produkt mit Bestand', $stocked->get_stock_quantity() === 5);
+wc_update_product_stock($stocked->get_id(), 3);
+$stock_data['stock_original'] = '5';
+$kept = $service->save(ProductType::get('sticker'), ['motif' => 'Bestandstest neu'] + $stock_data, $stocked->get_id());
+check('unverändertes Feld behält den verkauften Bestand', $kept instanceof WC_Product && $kept->get_name() === 'Sticker: Bestandstest neu' && $kept->get_stock_quantity() === 3);
+$conflict = $service->save(ProductType::get('sticker'), ['stock' => '10'] + $stock_data, $stocked->get_id());
+check('geändertes Feld nach Verkauf ist ein Fehler mit aktuellem Bestand', is_wp_error($conflict) && array_keys($conflict->get_error_data()) === ['stock']
+    && $conflict->get_error_data(ProductService::STOCK_CONFLICT) === ['stock' => '3'] && wc_get_product($stocked->get_id())->get_stock_quantity() === 3);
+check('nach dem Hinweis wird der neue Bestand gespeichert', $service->save(ProductType::get('sticker'), ['stock' => '10', 'stock_original' => '3'] + $stock_data, $stocked->get_id())->get_stock_quantity() === 10);
+check('leeres Feld beendet das Zählen', !$service->save(ProductType::get('sticker'), ['stock' => '', 'stock_original' => '10'] + $stock_data, $stocked->get_id())->managing_stock());
+$stock_button = $service->save(ProductType::get('button'), ['sku' => ShopData::next_sku(), 'motif' => 'Bestandstest', 'price' => '4,5', 'stock' => '5']);
+$cleanup['products'][] = $stock_button->get_id();
+wc_update_product_stock($stock_button->get_id(), 4);
+check('Button: unverändertes Feld behält den Bestand', $service->save(ProductType::get('button'), ['sku' => $stock_button->get_sku(), 'motif' => 'Bestandstest', 'price' => '4,5', 'stock' => '5', 'stock_original' => '5'], $stock_button->get_id())->get_stock_quantity() === 4);
+$sizes_data = ['sku' => ShopData::next_sku(), 'motif' => 'Bestandstest', 'format' => 'quer', 'price' => '2,5', 'stock' => '5', 'a4' => '1', 'price_a4' => '5', 'stock_a4' => '4'];
+$stock_card = $service->save(ProductType::get('card'), $sizes_data);
+$cleanup['products'][] = $stock_card->get_id();
+wc_update_product_stock(NovemberkindProdukte\CardSizes::variation($stock_card, 'A6')->get_id(), 2);
+wc_update_product_stock(NovemberkindProdukte\CardSizes::variation($stock_card, 'A4')->get_id(), 1);
+$stock_card = $service->save(ProductType::get('card'), $sizes_data + ['stock_original' => '5', 'stock_a4_original' => '4'], $stock_card->get_id());
+check('A6 und A4: unveränderte Felder behalten den Bestand', ProductService::stock_state($stock_card) === ['stock' => '2', 'stock_a4' => '1']);
+
+section('Papierkorb und gesperrtes Angebot');
+$trashed = $service->save(ProductType::get('sticker'), ['sku' => ShopData::next_sku()] + $stock_data);
+$cleanup['products'][] = $trashed->get_id();
+wp_trash_post($trashed->get_id());
+$from_trash = $service->save(ProductType::get('sticker'), ['status' => 'publish'] + $stock_data, $trashed->get_id());
+check('Produkt im Papierkorb lässt sich nicht speichern', is_wp_error($from_trash) && $from_trash->get_error_code() === 'not_found' && get_post_status($trashed->get_id()) === 'trash');
+$dated_data = ['sku' => ShopData::next_sku(), 'motif' => 'Zeitraumtest', 'format' => 'quer', 'price' => '2,5'];
+$dated_card = $service->save(ProductType::get('card'), $dated_data);
+$cleanup['products'][] = $dated_card->get_id();
+$sale_from = time() - DAY_IN_SECONDS;
+$sale_to   = time() + WEEK_IN_SECONDS;
+$dated_card->set_sale_price('1.99');
+$dated_card->set_date_on_sale_from($sale_from);
+$dated_card->set_date_on_sale_to($sale_to);
+$dated_card->save();
+$dated_a4 = $service->save(ProductType::get('card'), $dated_data + ['a4' => '1', 'price_a4' => '5'], $dated_card->get_id());
+$dated_a6 = NovemberkindProdukte\CardSizes::variation($dated_a4, 'A6');
+check('Umwandlung in A4 behält Angebotspreis und Zeitraum an A6', $dated_a6->get_sale_price('edit') === '1.99' && $dated_a6->get_date_on_sale_from('edit')?->getTimestamp() === $sale_from
+    && $dated_a6->get_date_on_sale_to('edit')?->getTimestamp() === $sale_to && $dated_a6->get_price() === '1.99');
+check('A4 bekommt kein Angebot, das Feld bleibt gesperrt', NovemberkindProdukte\CardSizes::variation($dated_a4, 'A4')->get_sale_price('edit') === '' && ProductService::sale_state($dated_a4)['sale_locked']);

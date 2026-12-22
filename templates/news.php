@@ -59,7 +59,7 @@ include __DIR__ . '/list-header.php';
                         <span class="nkp-entry__date"><?php echo esc_html(Time::format('d.m.', $section_status === 'draft' ? $entry['modified'] : $entry['date'])); ?></span>
                         <span class="nkp-entry__main">
                             <strong class="nkp-entry__name"><?php echo esc_html($entry['title']); ?></strong>
-                            <span class="nkp-entry__meta"><?php echo esc_html($describe($entry)); ?></span>
+                            <span class="nkp-entry__meta"><?php echo esc_html($describe($entry) . ($entry['external'] ? ' · ' . __('Bearbeiten in WordPress', 'novemberkind-produkte') : '')); ?></span>
                         </span>
                     </a>
                 </li>

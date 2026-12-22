@@ -115,7 +115,7 @@ final class CardSizes
     /**
      * Legt Attribut und Varianten an oder aktualisiert sie. Das Produkt muss schon gespeichert sein.
      *
-     * @param array{price: string, stock: ?int, price_a4: ?string, stock_a4: ?int, sale: ?string, sale_a4: ?string} $values
+     * @param array{price: string, stock: ?int, price_a4: ?string, stock_a4: ?int, sale: ?string, sale_a4: ?string, sale_from: ?int, sale_to: ?int} $values
      */
     public function apply(\WC_Product_Variable $product, string $format, bool $with_a4, array $values, bool $sku_changed): void
     {
@@ -163,6 +163,10 @@ final class CardSizes
             $variation->set_regular_price($price);
             if ($sale !== null) {
                 $variation->set_sale_price($sale);
+            }
+            if ($size === self::A6 && ($values['sale_from'] || $values['sale_to'])) {
+                $variation->set_date_on_sale_from($values['sale_from']);
+                $variation->set_date_on_sale_to($values['sale_to']);
             }
             $variation->set_width(ProductType::to_shop_unit($width));
             $variation->set_height(ProductType::to_shop_unit($height));

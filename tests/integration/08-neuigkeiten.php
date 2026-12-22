@@ -69,6 +69,37 @@ check('Status „Privat“ bleibt beim Speichern', $news->save(['title' => 'Herb
 check('Löschen legt in den Papierkorb', $news->delete($foreign['id']) === true && get_post_status($foreign['id']) === 'trash' && News::get($foreign['id']) === null);
 check('Beitrag anderer Kategorie lässt sich nicht löschen', is_wp_error($news->delete($other_post)) && get_post_status($other_post) === 'publish');
 
+$old_date = (new DateTimeImmutable('-1 month 10:00', Time::zone()));
+$old_post = wp_insert_post([
+    'post_title' => 'Alt', 'post_content' => $paragraph('alt'), 'post_status' => 'publish', 'post_category' => [News::category_id()], 'post_author' => 1,
+    'post_date' => $old_date->format('Y-m-d H:i:s'), 'post_excerpt' => 'Aus\\\\zug', 'post_password' => 'geheim', 'comment_status' => 'open',
+]);
+$news_ids[] = $old_post;
+$fields  = static fn(): array => array_intersect_key(get_post($old_post, ARRAY_A), array_flip(['post_date', 'post_date_gmt', 'post_excerpt', 'post_password', 'post_author', 'comment_status', 'post_name']));
+$before  = $fields();
+$renamed = $news->save(['title' => 'Alt, korrigiert', 'blocks' => $paragraph('alt'), 'status' => 'publish'], $old_post);
+check('Ändern behält Datum, Auszug, Passwort, Autor und Kommentare', is_array($renamed) && $renamed['title'] === 'Alt, korrigiert' && $fields() === $before && $before['post_excerpt'] === 'Aus\\zug');
+
+$back = $news->save(['title' => 'Bald 2', 'blocks' => $paragraph('bald'), 'status' => 'future', ...$news_at($when)]);
+$news_ids[] = $back['id'] ?? 0;
+$back = $news->save(['title' => 'Bald 2', 'blocks' => $paragraph('bald'), 'status' => 'draft'], $back['id']);
+check('geplante zurück zum Entwurf: Datum entsteht erst beim Veröffentlichen', $back['status'] === 'draft' && $back['date'] <= time() && get_post($back['id'])->post_date_gmt === '0000-00-00 00:00:00');
+
+update_post_meta($old_post, '_wp_page_template', 'weg.php');
+$old_theme = $news->save(['title' => 'Alt', 'blocks' => $paragraph('alt'), 'status' => 'publish'], $old_post);
+check('Template aus einem früheren Theme stört das Speichern nicht und bleibt', is_array($old_theme) && get_post_meta($old_post, '_wp_page_template', true) === 'weg.php');
+
+$table = "<!-- wp:table -->\n<figure class=\"wp-block-table\"><table><tbody><tr><td>1</td></tr></tbody></table></figure>\n<!-- /wp:table -->";
+wp_update_post(['ID' => $old_post, 'post_content' => wp_slash($paragraph('alt') . "\n\n" . $table)]);
+$refused = $news->save(['title' => 'x', 'blocks' => $paragraph('x'), 'status' => 'publish'], $old_post);
+check('Beitrag mit Tabelle bleibt unverändert und gehört in WordPress', is_wp_error($refused) && $refused->get_error_code() === 'external' && News::get($old_post)['external'] && str_contains(get_post($old_post)->post_content, 'wp:table'));
+$unsupported = static fn(string $html): bool => NovemberkindProdukte\NewsletterHtml::has_unsupported($html);
+check('klassische Beiträge: einfacher Text geht, Tabelle, Shortcode und Video nicht', !$unsupported("Hallo <strong>du</strong>\n\n<h2>Neu</h2><ul><li>eins</li></ul>") && !$unsupported('') && !$unsupported('Mehr auf https://example.org/ im Shop')
+    && $unsupported('[et_pb_section][et_pb_text]<p>x</p>[/et_pb_text][/et_pb_section]') && $unsupported('<table><tr><td>1</td></tr></table>') && $unsupported('Text [gallery ids="1"]') && $unsupported("Text\nhttps://www.youtube.com/watch?v=x\nmehr"));
+check('verschachtelte fremde Blöcke werden erkannt', $unsupported("<!-- wp:columns --><div class=\"wp-block-columns\"><!-- wp:column --><div class=\"wp-block-column\">{$table}</div><!-- /wp:column --></div><!-- /wp:columns -->") && !$unsupported(newsletter_design()['blocks']));
+$no_editor = $news->save(['title' => 'x', 'status' => 'draft'], $back['id']);
+check('ohne aufgebauten Editor wird nichts gespeichert', is_wp_error($no_editor) && $no_editor->get_error_data() === ['content' => NovemberkindProdukte\NewsletterHtml::editor_missing()] && str_contains(News::get($back['id'])['blocks'], 'bald'));
+
 foreach ([...$news_ids, $other_post] as $id) {
     $id && wp_delete_post($id, true);
 }

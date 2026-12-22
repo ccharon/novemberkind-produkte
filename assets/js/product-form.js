@@ -93,13 +93,35 @@
 		section.hidden = backups.length === 0;
 	}
 
+	// Der Server vergleicht den Bestand mit dem beim Öffnen, damit Verkäufe in der Zwischenzeit nicht verloren gehen
+	const STOCK_FIELDS = ['stock', 'stock_a4'].filter((name) => form.elements[name]);
+	const sentStock = {};
+	controller.beforeSend(() => STOCK_FIELDS.forEach((name) => { sentStock[name] = form.elements[name].value; }));
+	controller.onFailed = (error) => STOCK_FIELDS.forEach((name) => {
+		const current = error.data?.stock?.[name];
+		if (current !== undefined) {
+			form.elements[`${name}_original`].value = current;
+		}
+	});
+
+	function applyStock(stock) {
+		STOCK_FIELDS.forEach((name) => {
+			// Eine Eingabe während des Speicherns bleibt stehen
+			if (form.elements[name].value === sentStock[name]) {
+				form.elements[name].value = stock[name];
+			}
+			form.elements[`${name}_original`].value = stock[name];
+		});
+	}
+
 	function applySaved(data) {
 		renderBackups(data.backups);
+		applyStock(data.stock);
 		form.elements.product_id.value = data.id;
 
 		const title = document.querySelector('[data-nkp-title]');
 		title.textContent = data.name;
-		document.title = document.title.replace(/^.*?(?= · )/, data.name);
+		document.title = document.title.replace(/^.*?(?= · )/, () => data.name);
 
 		const viewLink = document.querySelector('[data-nkp-view-link]');
 		if (data.viewUrl) {

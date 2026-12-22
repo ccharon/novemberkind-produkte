@@ -239,6 +239,7 @@ $choice = static function (string $name, string $value, string $label, string $c
                         <span class="nkp-field__label"><?php $size_label(__('Lagerbestand', 'novemberkind-produkte'), __('Lagerbestand A6', 'novemberkind-produkte')); ?></span>
                         <input type="number" name="stock" min="0" step="1" inputmode="numeric" value="<?php echo esc_attr($stock); ?>"
                                placeholder="<?php esc_attr_e('leer = nicht zählen', 'novemberkind-produkte'); ?>">
+                        <input type="hidden" name="stock_original" autocomplete="off" value="<?php echo esc_attr($stock); ?>">
                         <?php Html::field_error('stock'); ?>
                     </label>
                 <?php endif; ?>
@@ -260,6 +261,7 @@ $choice = static function (string $name, string $value, string $label, string $c
                         <span class="nkp-field__label"><?php esc_html_e('Lagerbestand A4', 'novemberkind-produkte'); ?></span>
                         <input type="number" name="stock_a4" min="0" step="1" inputmode="numeric" value="<?php echo esc_attr($stock_a4); ?>" <?php disabled(!$with_a4); ?>
                                placeholder="<?php esc_attr_e('leer = nicht zählen', 'novemberkind-produkte'); ?>">
+                        <input type="hidden" name="stock_a4_original" autocomplete="off" value="<?php echo esc_attr($stock_a4); ?>">
                         <?php Html::field_error('stock_a4'); ?>
                     </label>
                 </div>

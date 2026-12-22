@@ -39,6 +39,8 @@ $offer = $updater->check(false, ['Version' => '0.1.0', 'RequiresPHP' => '8.1'], 
 check('neues Release wird angeboten', is_array($offer) && $offer['version'] === '9.9.9' && str_ends_with($offer['package'], '/v9.9.9/novemberkind-produkte.zip'));
 check('andere Plugins bleiben unberührt', $updater->check(false, ['Version' => '1.0'], 'anderes/anderes.php') === false);
 
+check('fremde Werte im gemeinsamen Filter bleiben unverändert', apply_filters('update_plugins_github.com', null, null, 'anderes/anderes.php', []) === null);
+
 $github = ['response' => ['code' => 500, 'message' => 'Fehler'], 'headers' => [], 'body' => ''];
 check('Antwort kommt aus dem Zwischenspeicher', $updater->latest_release()['version'] === '9.9.9');
 

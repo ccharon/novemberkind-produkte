@@ -180,7 +180,7 @@ final class Suggestions
             $client = new Client(
                 apiKey: self::api_key(),
                 requestOptions: RequestOptions::with(
-                    timeout: WpHttpClient::TIMEOUT,
+                    // Das Zeitlimit setzt WpHttpClient, das SDK lehnt timeout neben einem eigenen transporter ab
                     maxRetries: 1,
                     transporter: new WpHttpClient(),
                     uriFactory: $factory,

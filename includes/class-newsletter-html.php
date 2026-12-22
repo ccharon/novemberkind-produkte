@@ -21,6 +21,11 @@ final class NewsletterHtml
     // Breite des Textbereichs: 600 px Mail abzüglich Innenabstand
     public const WIDTH = 544;
     private const COLUMN_GAP = 24;
+    // Tags im klassischen Editor, die beim Umwandeln in Blöcke erhalten bleiben
+    private const CLASSIC_TAGS = [
+        'p', 'br', 'strong', 'b', 'em', 'i', 's', 'del', 'u', 'a', 'span', 'sub', 'sup', 'code', 'mark',
+        'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'ul', 'ol', 'li', 'img', 'figure', 'figcaption', 'hr',
+    ];
     private const INLINE = ['strong' => [], 'em' => [], 'b' => [], 'i' => [], 's' => [], 'br' => [], 'a' => ['href' => true]];
 
     /**
@@ -31,6 +36,60 @@ final class NewsletterHtml
     {
         // wp_kses_post prüft über den Filter pre_kses auch die Einstellungen in den Block-Kommentaren
         return trim(serialize_blocks(self::allowed(parse_blocks(wp_kses_post($markup)))));
+    }
+
+    /**
+     * Meldung, wenn das Feld `blocks` fehlt. Es ist gesperrt, bis der Editor aufgebaut ist, sonst würde ein leeres
+     * Feld den gespeicherten Inhalt löschen.
+     */
+    public static function editor_missing(): string
+    {
+        return __('Der Editor wurde nicht vollständig geladen, deshalb ist nichts gespeichert. Bitte lade die Seite neu.', 'novemberkind-produkte');
+    }
+
+    /**
+     * Ob ein Beitrag Inhalte hat, die beim Bearbeiten im Blockeditor des Plugins verloren gingen, etwa Tabellen,
+     * Videos oder Shortcodes.
+     */
+    public static function has_unsupported(string $markup): bool
+    {
+        return has_blocks($markup) ? self::has_other_blocks(parse_blocks($markup)) : self::has_other_classic_content($markup);
+    }
+
+    /**
+     * @param array<int, array<string, mixed>> $blocks
+     */
+    private static function has_other_blocks(array $blocks): bool
+    {
+        foreach ($blocks as $block) {
+            $name  = $block['blockName'] ?? null;
+            $known = $name === null ? trim((string) ($block['innerHTML'] ?? '')) === '' : in_array($name, self::BLOCKS, true);
+            if (!$known || self::has_other_blocks((array) ($block['innerBlocks'] ?? []))) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private static function has_other_classic_content(string $html): bool
+    {
+        preg_match_all('/<([a-z][a-z0-9-]*)/i', $html, $tags);
+        if (array_diff(array_map('strtolower', $tags[1]), self::CLASSIC_TAGS) !== []) {
+            return true;
+        }
+        // Layout aus dem Divi-Builder, auch wenn Divi seine Shortcodes in dieser Anfrage nicht angemeldet hat
+        if (str_contains($html, '[et_pb_')) {
+            return true;
+        }
+        // Bildunterschriften wandelt der Editor in Bildblöcke um, andere Shortcodes nicht
+        preg_match_all('/' . get_shortcode_regex() . '/s', $html, $shortcodes);
+        if (array_diff($shortcodes[2], ['caption', 'wp_caption']) !== []) {
+            return true;
+        }
+
+        // Eine Adresse allein in einer Zeile bettet WordPress ein, z. B. ein Video
+        return preg_match('~^\s*(?:<p>)?\s*https?://\S+?\s*(?:</p>)?\s*$~mi', $html) === 1 || preg_match('/<!--\s*(?:more|nextpage)/', $html) === 1;
     }
 
     /**
